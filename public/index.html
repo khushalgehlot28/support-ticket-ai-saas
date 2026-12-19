@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Support Ticket AI SaaS — Demo</title><style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#f4f6fb;color:#17203a}
+header{background:#1d2a6b;color:#fff;padding:20px}main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px}
+.card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 2px 12px #0001}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+input,textarea,select,button{width:100%;padding:11px;margin:6px 0;border:1px solid #cbd2e1;border-radius:9px;font:inherit}
+button{background:#2451e6;color:#fff;border:0;cursor:pointer;font-weight:600}button.alt{background:#e8ecff;color:#1d2a6b;width:auto;padding:7px 10px}
+.badge{display:inline-block;padding:2px 8px;border-radius:99px;background:#e8ecff;font-size:.8rem;margin-right:4px}
+.critical{background:#ffd9d9}.high{background:#ffe4b8}.ticket{border-top:1px solid #eee;padding:12px 0}
+@media(min-width:800px){.cols{display:grid;grid-template-columns:1fr 1.6fr;gap:16px}}
+</style></head><body><header><h1>🎫 Support Ticket AI SaaS</h1><p>Demo only — fictional tenants &amp; tickets. AI = lexicon sentiment + rule-based priority, no external API.</p></header>
+<main>
+<section class="card"><h2>Demo login</h2><p>admin@acme.demo / demo1234 &nbsp;·&nbsp; admin@globex.demo / demo1234 (demo-only credentials)</p>
+<input id="email" value="admin@acme.demo" aria-label="Email"><input id="password" type="password" value="demo1234" aria-label="Password">
+<button onclick="login()">Log in &amp; load dashboard</button><p id="msg" role="status"></p></section>
+<section class="grid" id="stats"></section>
+<div class="cols"><section class="card"><h2>New ticket</h2>
+<input id="title" placeholder="Title e.g. Urgent payment failed"><textarea id="desc" placeholder="Description"></textarea>
+<button onclick="createTicket()">Create (AI classifies it)</button>
+<h3>Filter</h3><select id="filter" onchange="render()"><option value="">All priorities</option><option>critical</option><option>high</option><option>medium</option><option>low</option></select></section>
+<section class="card"><h2>Tickets (your tenant only)</h2><div id="list">Log in to load.</div></section></div>
+</main><script>
+let token='',tickets=[];const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+async function api(p,o={}){const r=await fetch(p,{...o,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token}});const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);return d;}
+async function login(){try{const d=await api('/api/login',{method:'POST',body:JSON.stringify({email:$('email').value,password:$('password').value})});
+token=d.token;$('msg').textContent='Logged in as '+d.user.email+' ('+d.user.tenantId+', '+d.user.role+')';await load();}catch(e){$('msg').textContent=e.message;}}
+async function load(){tickets=(await api('/api/tickets')).tickets;const a=await api('/api/analytics');
+$('stats').innerHTML=[['Total',a.total],['Critical/High',(a.byPriority.critical||0)+(a.byPriority.high||0)],['Negative sentiment',a.bySentiment.negative||0],['Avg resolution (h)',a.avgResolutionHours??'—']].map(([k,v])=>`<div class="card"><h3>${v}</h3><p>${k}</p></div>`).join('');render();}
+function render(){const f=$('filter').value;$('list').innerHTML=tickets.filter(t=>!f||t.priority===f).map(t=>`<article class="ticket"><strong>${esc(t.title)}</strong><p>${esc(t.description)}</p>
+<span class="badge ${t.priority}">${t.priority}</span><span class="badge">${t.sentiment}</span><span class="badge">${t.category}</span><span class="badge">${t.status}</span>
+<div>${['in_progress','resolved','closed','open'].map(s=>`<button class="alt" onclick="move('${t.id}','${s}')">${s}</button>`).join(' ')}</div></article>`).join('')||'No tickets.';}
+async function createTicket(){try{await api('/api/tickets',{method:'POST',body:JSON.stringify({title:$('title').value,description:$('desc').value})});await load();}catch(e){alert(e.message);}}
+async function move(id,status){try{await api(`/api/tickets/${id}/status`,{method:'PATCH',body:JSON.stringify({status})});await load();}catch(e){alert(e.message);}}
+</script></body></html>
